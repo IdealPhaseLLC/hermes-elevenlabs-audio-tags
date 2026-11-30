@@ -8,6 +8,15 @@ accepts an optional pronunciation dictionary ID in plugin settings — stock
 Hermes ElevenLabs config has no equivalent knob. The plugin lives outside the
 Hermes source tree so normal upstream updates do not overwrite this behavior.
 
+## Support
+
+If installation, configuration, tagged delivery, or audio behavior does not work
+as expected, please [open an issue](https://github.com/IdealPhaseLLC/hermes-elevenlabs-audio-tags/issues/new/choose).
+Include your Hermes version, plugin version or pinned commit, configured provider
+and model names, a content-free `event=elevenlabs_tagger` log line if available,
+and what you expected versus what happened. Do not include transcripts, API keys,
+voice IDs, or other secrets.
+
 ## Purpose
 
 Talking to an agent should feel like talking to a person, not reading a
