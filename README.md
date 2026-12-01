@@ -8,6 +8,15 @@ accepts an optional pronunciation dictionary ID in plugin settings — stock
 Hermes ElevenLabs config has no equivalent knob. The plugin lives outside the
 Hermes source tree so normal upstream updates do not overwrite this behavior.
 
+## Support
+
+If installation, configuration, tagged delivery, or audio behavior does not work
+as expected, please [open an issue](https://github.com/IdealPhaseLLC/hermes-elevenlabs-audio-tags/issues/new/choose).
+Include your Hermes version, plugin version or pinned commit, configured provider
+and model names, a content-free `event=elevenlabs_tagger` log line if available,
+and what you expected versus what happened. Do not include transcripts, API keys,
+voice IDs, or other secrets.
+
 ## Purpose
 
 Talking to an agent should feel like talking to a person, not reading a
@@ -117,9 +126,10 @@ Telegram's Opus voice-bubble format as it does for other compatible providers.
 ### Tag model
 
 Tag enrichment is its own Hermes auxiliary task,
-`auxiliary.idealphase_elevenlabs_audio_tags`. Leave provider and model unset
-and Hermes uses your normal chat model. A fresh install does not ask for a
-second login.
+`auxiliary.idealphase_elevenlabs_audio_tags`. Configure an explicit provider
+and model for it. The tagger deliberately does not fall back to your normal
+chat route: if this route is unavailable, speech is delivered unchanged rather
+than waiting behind or retrying on the chat model.
 
 Pin a smaller, faster model if you send a lot of voice notes. Tagging is a
 separate call, and a slow reasoning model can miss the 3-second window. Speech
@@ -178,7 +188,7 @@ event=elevenlabs_tagger outcome=rejected reasons=prose_changed elapsed_ms=900 ta
 
 `reasons` is one or more of `empty`, `over_cap`, `unknown_tag`, and `prose_changed`. `over_cap` means `tag_count` exceeded `tag_limit`. `unknown_tag` adds `unknown_brackets` as a count only, never the bracket text. A line can list more than one reason. The line never includes the transcript, the rewrite, the prompt, or the voice ID.
 
-The tag completion does not send `max_tokens`. It makes one non-streaming attempt. The configured timeout may lower the deadline, but cannot raise it past 3 seconds. A reply that does not finish inside that window speaks the original line as `timeout`, not a clipped rewrite. Do not infer a timeout merely because a note has no tags.
+The tag completion does not send `max_tokens` or `temperature`. It asks Hermes to turn reasoning off, and Hermes clamps that to what the configured model allows. It makes one non-streaming attempt. The configured timeout may lower the deadline, but cannot raise it past 3 seconds. A reply that does not finish inside that window speaks the original line as `timeout`, not a clipped rewrite. Do not infer a timeout merely because a note has no tags.
 
 ## Local checks
 

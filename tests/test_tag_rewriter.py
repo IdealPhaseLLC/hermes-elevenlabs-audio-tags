@@ -75,14 +75,12 @@ def test_default_path_uses_one_configured_attempt(monkeypatch):
     source = "To get to the other side."
     seen = {}
 
-    def once(messages, *, temperature):
+    def once(messages):
         seen["messages"] = messages
-        seen["temperature"] = temperature
         raise RuntimeError("at capacity")
 
     monkeypatch.setattr(tag_rewriter, "_call_configured_tag_model", once)
     assert rewrite_audio_script(source, max_tags=2) == source
-    assert seen["temperature"] == 0.2
     user_prompt = next(item["content"] for item in seen["messages"] if item.get("role") == "user")
     assert user_prompt.startswith("EXACT SPEECH FOLLOWS. Do not echo this line.\n---\n")
     assert "TRANSCRIPT TO TAG:" not in user_prompt
@@ -98,7 +96,7 @@ def test_default_path_uses_one_configured_attempt(monkeypatch):
     assert "Preserve every original spoken character" not in system_prompt
 
 
-def test_configured_attempt_does_not_call_hermes_fallback(monkeypatch):
+def test_configured_attempt_uses_the_task_route_and_hermes_request_builder(monkeypatch):
     import tag_rewriter
 
     class FakeCompletions:
@@ -115,23 +113,42 @@ def test_configured_attempt_does_not_call_hermes_fallback(monkeypatch):
             self.chat.completions = FakeCompletions()
 
     client = FakeClient()
+    seen = {}
 
-    def resolve_provider_client(**kwargs):
-        assert kwargs["provider"] == "xai-oauth"
-        assert kwargs["model"] == "grok-4.20-0309-non-reasoning"
-        return client, kwargs["model"]
+    def resolve_provider_client(provider, model="", **kwargs):
+        seen["resolve"] = {"provider": provider, "model": model, **kwargs}
+        return client, model
+
+    def build_call_kwargs(provider, model, messages, **kwargs):
+        seen["builder"] = {"provider": provider, "model": model, "messages": messages, **kwargs}
+        return {"model": model, "messages": messages, "timeout": kwargs["timeout"]}
 
     monkeypatch.setattr(
         "agent.auxiliary_client._get_auxiliary_task_config",
         lambda task: {
-            "provider": "xai-oauth",
-            "model": "grok-4.20-0309-non-reasoning",
+            "provider": "openai",
+            "model": "gpt-6-luna",
+            "base_url": "https://voice-model.test/v1",
             "timeout": 15,
         },
     )
     monkeypatch.setattr(
+        "agent.auxiliary_client._resolve_task_provider_model",
+        lambda task: (
+            "openai",
+            "gpt-6-luna",
+            "https://voice-model.test/v1",
+            "synthetic-profile-key",
+            "chat_completions",
+        ),
+    )
+    monkeypatch.setattr(
         "agent.auxiliary_client.resolve_provider_client",
         resolve_provider_client,
+    )
+    monkeypatch.setattr(
+        "agent.auxiliary_client._build_call_kwargs",
+        build_call_kwargs,
     )
     monkeypatch.setattr(
         "agent.auxiliary_client.call_llm",
@@ -139,17 +156,53 @@ def test_configured_attempt_does_not_call_hermes_fallback(monkeypatch):
     )
 
     try:
-        tag_rewriter._call_configured_tag_model([{"role": "user", "content": "hi"}], temperature=0.2)
+        tag_rewriter._call_configured_tag_model([{"role": "user", "content": "hi"}])
     except RuntimeError as exc:
         assert "at capacity" in str(exc)
     else:
         raise AssertionError("capacity error should surface to the fail-closed caller")
 
+    assert seen["resolve"]["provider"] == "openai"
+    assert seen["resolve"]["model"] == "gpt-6-luna"
+    assert seen["resolve"]["explicit_base_url"] == "https://voice-model.test/v1"
+    assert seen["resolve"]["explicit_api_key"] == "synthetic-profile-key"
+    assert seen["resolve"]["api_mode"] == "chat_completions"
+    assert seen["resolve"]["task"] == "idealphase_elevenlabs_audio_tags"
+    assert seen["builder"]["reasoning_config"] == {"enabled": False}
+    assert seen["builder"]["timeout"] == 3.0
+    assert seen["builder"]["base_url"] == "https://voice-model.test/v1"
+    assert "temperature" not in seen["builder"]
+    assert "max_tokens" not in seen["builder"]
     assert len(client.chat.completions.calls) == 1
     assert client.chat.completions.calls[0]["timeout"] == 3.0
-    assert client.chat.completions.calls[0]["model"] == "grok-4.20-0309-non-reasoning"
+    assert client.chat.completions.calls[0]["model"] == "gpt-6-luna"
+    assert "temperature" not in client.chat.completions.calls[0]
     assert "max_tokens" not in client.chat.completions.calls[0]
     assert "max_completion_tokens" not in client.chat.completions.calls[0]
+
+
+def test_auto_provider_does_not_open_a_client(monkeypatch):
+    import tag_rewriter
+
+    monkeypatch.setattr(
+        "agent.auxiliary_client._get_auxiliary_task_config",
+        lambda task: {"provider": "auto", "timeout": 15},
+    )
+    monkeypatch.setattr(
+        "agent.auxiliary_client._resolve_task_provider_model",
+        lambda task: (_ for _ in ()).throw(AssertionError("auto provider should not resolve")),
+    )
+    monkeypatch.setattr(
+        "agent.auxiliary_client.resolve_provider_client",
+        lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("auto provider should not open a client")),
+    )
+
+    try:
+        tag_rewriter._call_configured_tag_model([{"role": "user", "content": "hi"}])
+    except RuntimeError as exc:
+        assert "explicit auxiliary provider" in str(exc)
+    else:
+        raise AssertionError("an auto tag route should fail closed")
 
 
 def test_length_scaled_limit_is_bounded():
