@@ -126,9 +126,10 @@ Telegram's Opus voice-bubble format as it does for other compatible providers.
 ### Tag model
 
 Tag enrichment is its own Hermes auxiliary task,
-`auxiliary.idealphase_elevenlabs_audio_tags`. Leave provider and model unset
-and Hermes uses your normal chat model. A fresh install does not ask for a
-second login.
+`auxiliary.idealphase_elevenlabs_audio_tags`. Configure an explicit provider
+and model for it. The tagger deliberately does not fall back to your normal
+chat route: if this route is unavailable, speech is delivered unchanged rather
+than waiting behind or retrying on the chat model.
 
 Pin a smaller, faster model if you send a lot of voice notes. Tagging is a
 separate call, and a slow reasoning model can miss the 3-second window. Speech
