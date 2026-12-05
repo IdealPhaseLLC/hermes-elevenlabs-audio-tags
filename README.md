@@ -99,7 +99,9 @@ plugins:
       settings:
         # Example voice. Use your own ElevenLabs voice ID if you want a different one.
         voice_id: EST9Ui6982FZPSi7gCHi
-        model_id: eleven_v4
+        # Recommended for everyday use: v4 Turbo costs less per character via API.
+        # Choose eleven_v4 when you prefer its delivery; check ElevenLabs pricing.
+        model_id: eleven_v4_turbo
         auto_speech_tags: true
         # Optional hard ceiling; default scales from 2 to 6 based on length.
         # max_auto_speech_tags: 6
